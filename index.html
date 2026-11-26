@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File Splitter</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5b6470;
+    --border: #d9dde3; --accent: #2563eb; --accent-text: #ffffff; --ok: #15803d; --err: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --card: #1a1f25; --text: #e6e9ed; --muted: #9aa3ad;
+      --border: #2d343c; --accent: #3b82f6; --accent-text: #ffffff; --ok: #4ade80; --err: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: .95rem; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs button {
+    flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 1rem; font-weight: 600;
+  }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input[type=file] { width: 100%; font-size: 1rem; }
+  input[type=number] {
+    width: 120px; padding: 8px; font-size: 1rem; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  }
+  .check { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
+  .check input { margin-top: 4px; }
+  .hint { color: var(--muted); font-size: .88rem; margin: 4px 0 0; }
+  .go {
+    width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 10px;
+    background: var(--accent); color: var(--accent-text); font-size: 1.05rem; font-weight: 700;
+  }
+  .go:disabled { opacity: .5; }
+  #status, #jstatus { margin: 14px 0 0; min-height: 1.4em; color: var(--muted); }
+  .err { color: var(--err) !important; }
+  ul.out { list-style: none; padding: 0; margin: 12px 0 0; }
+  ul.out li {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 0; border-top: 1px solid var(--border);
+  }
+  ul.out .name { flex: 1 1 200px; word-break: break-all; }
+  ul.out .size { color: var(--muted); font-size: .88rem; }
+  ul.out a, ul.out button {
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--accent);
+    color: var(--accent); background: transparent; font-size: .95rem; text-decoration: none; font-weight: 600;
+  }
+  ul.out .done { border-color: var(--ok); color: var(--ok); }
+  details { margin-top: 20px; color: var(--muted); font-size: .92rem; }
+  code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: .9em; word-break: break-all; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>File Splitter</h1>
+  <p class="sub">Split a big file into smaller pieces you can upload, then join them back. Everything happens on this device. Nothing is uploaded.</p>
+
+  <div class="tabs" role="tablist">
+    <button id="tab-split" role="tab" aria-selected="true">Split</button>
+    <button id="tab-join" role="tab" aria-selected="false">Join</button>
+  </div>
+
+  <section id="panel-split" class="card">
+    <label for="file">File to split</label>
+    <input id="file" type="file">
+    <p class="hint" id="fileinfo"></p>
+
+    <label for="size">Piece size (MB)</label>
+    <input id="size" type="number" min="1" step="1" value="20">
+    <p class="hint">Pick something under the upload limit. 20 MB is a safe default.</p>
+
+    <label class="check"><input id="gzip" type="checkbox">
+      <span>Compress with gzip first<br><span class="hint">Can make pieces smaller or fewer. Rejoin, then unzip with <code>gunzip</code>.</span></span>
+    </label>
+
+    <button id="go" class="go" disabled>Split file</button>
+    <p id="status"></p>
+    <ul id="out" class="out"></ul>
+  </section>
+
+  <section id="panel-join" class="card" hidden>
+    <label for="parts">Pieces to join</label>
+    <input id="parts" type="file" multiple>
+    <p class="hint">Select all the <code>.part001</code>, <code>.part002</code>, … files. Order is sorted by name.</p>
+
+    <label class="check"><input id="gunzip" type="checkbox" checked>
+      <span>Unzip if the pieces end in <code>.gz</code></span>
+    </label>
+
+    <button id="jgo" class="go" disabled>Join pieces</button>
+    <p id="jstatus"></p>
+    <ul id="jout" class="out"></ul>
+  </section>
+
+  <details>
+    <summary>How to rejoin on a computer</summary>
+    <p>Mac or Linux, in the folder with the pieces:</p>
+    <p><code>cat myfile.part* &gt; myfile</code></p>
+    <p>If you used gzip: <code>cat myfile.gz.part* &gt; myfile.gz &amp;&amp; gunzip myfile.gz</code></p>
+    <p>Windows (Command Prompt):</p>
+    <p><code>copy /b myfile.part001 + myfile.part002 + myfile.part003 myfile</code></p>
+  </details>
+</main>
+
+<script>
+(() => {
+  const MB = 1024 * 1024;
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => n >= MB ? (n / MB).toFixed(1) + ' MB' : (n / 1024).toFixed(0) + ' KB';
+  const urls = [];
+
+  // Tabs
+  const tabs = { split: [$('tab-split'), $('panel-split')], join: [$('tab-join'), $('panel-join')] };
+  for (const [key, [btn]] of Object.entries(tabs)) {
+    btn.addEventListener('click', () => {
+      for (const [k, [b, p]] of Object.entries(tabs)) {
+        b.setAttribute('aria-selected', String(k === key));
+        p.hidden = k !== key;
+      }
+    });
+  }
+
+  const hasGzip = typeof CompressionStream !== 'undefined';
+  if (!hasGzip) { $('gzip').disabled = true; $('gzip').parentElement.querySelector('.hint').textContent = 'Not supported in this browser.'; }
+
+  function setStatus(el, msg, isErr) { el.textContent = msg; el.classList.toggle('err', !!isErr); }
+
+  function clearUrls() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
+
+  function addRow(list, file) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.innerHTML = '';
+    name.textContent = file.name + ' ';
+    const size = document.createElement('span');
+    size.className = 'size';
+    size.textContent = fmt(file.size);
+    name.appendChild(size);
+    li.appendChild(name);
+
+    const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+    if (canShare) {
+      const sb = document.createElement('button');
+      sb.textContent = 'Share / Save';
+      sb.addEventListener('click', async () => {
+        try {
+          await navigator.share({ files: [file], title: file.name });
+          sb.classList.add('done'); sb.textContent = 'Shared ✓';
+        } catch (e) {
+          if (e.name !== 'AbortError') alert('Share failed: ' + e.message);
+        }
+      });
+      li.appendChild(sb);
+    }
+    const url = URL.createObjectURL(file);
+    urls.push(url);
+    const a = document.createElement('a');
+    a.href = url; a.download = file.name; a.textContent = 'Download';
+    a.addEventListener('click', () => a.classList.add('done'));
+    li.appendChild(a);
+    list.appendChild(li);
+  }
+
+  async function gzipBlob(blob) {
+    const stream = blob.stream().pipeThrough(new CompressionStream('gzip'));
+    return await new Response(stream).blob();
+  }
+  async function gunzipBlob(blob) {
+    const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).blob();
+  }
+
+  // Split
+  $('file').addEventListener('change', () => {
+    const f = $('file').files[0];
+    $('go').disabled = !f;
+    $('fileinfo').textContent = f ? `${f.name}, ${fmt(f.size)}` : '';
+  });
+
+  $('go').addEventListener('click', async () => {
+    const f = $('file').files[0];
+    const mb = parseFloat($('size').value);
+    if (!f) return;
+    if (!(mb > 0)) { setStatus($('status'), 'Enter a piece size above 0.', true); return; }
+    const chunk = Math.floor(mb * MB);
+    $('out').innerHTML = ''; clearUrls();
+    $('go').disabled = true;
+    try {
+      let src = f, base = f.name;
+      if ($('gzip').checked) {
+        setStatus($('status'), 'Compressing… this can take a little while.');
+        src = await gzipBlob(f);
+        base = f.name + '.gz';
+        setStatus($('status'), `Compressed ${fmt(f.size)} to ${fmt(src.size)}.`);
+      }
+      const count = Math.max(1, Math.ceil(src.size / chunk));
+      const digits = Math.max(3, String(count).length);
+      for (let i = 0; i < count; i++) {
+        const piece = src.slice(i * chunk, Math.min(src.size, (i + 1) * chunk));
+        const name = `${base}.part${String(i + 1).padStart(digits, '0')}`;
+        addRow($('out'), new File([piece], name, { type: 'application/octet-stream' }));
+      }
+      const prefix = $('gzip').checked ? `Compressed ${fmt(f.size)} to ${fmt(src.size)}. ` : '';
+      setStatus($('status'), `${prefix}Made ${count} piece${count > 1 ? 's' : ''}. Save or share each one below.`);
+    } catch (e) {
+      setStatus($('status'), 'Something went wrong: ' + e.message, true);
+    } finally {
+      $('go').disabled = false;
+    }
+  });
+
+  // Join
+  $('parts').addEventListener('change', () => { $('jgo').disabled = !$('parts').files.length; });
+
+  $('jgo').addEventListener('click', async () => {
+    const files = [...$('parts').files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (!files.length) return;
+    $('jout').innerHTML = ''; clearUrls();
+    $('jgo').disabled = true;
+    try {
+      let name = files[0].name.replace(/\.part\d+$/i, '');
+      if (name === files[0].name) name = 'joined-' + name;
+      let blob = new Blob(files, { type: 'application/octet-stream' });
+      let msg = `Joined ${files.length} piece${files.length > 1 ? 's' : ''} (${files.map(f => f.name).join(', ')}).`;
+      if ($('gunzip').checked && /\.gz$/i.test(name) && typeof DecompressionStream !== 'undefined') {
+        setStatus($('jstatus'), 'Unzipping…');
+        blob = await gunzipBlob(blob);
+        name = name.replace(/\.gz$/i, '');
+        msg += ' Unzipped.';
+      }
+      addRow($('jout'), new File([blob], name, { type: 'application/octet-stream' }));
+      setStatus($('jstatus'), msg);
+    } catch (e) {
+      setStatus($('jstatus'), 'Something went wrong: ' + e.message + '. Check that every piece is selected.', true);
+    } finally {
+      $('jgo').disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
